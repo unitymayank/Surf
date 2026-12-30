@@ -306,6 +306,42 @@ class LibraryRepository(
         )
     }
 
+    suspend fun upsertDownloadState(
+        id: String,
+        track: Track,
+        type: DownloadType,
+        qualityLabel: String,
+        videoQuality: VideoQuality?,
+        status: DownloadStatus,
+        progress: Float,
+        bytesDownloaded: Long,
+        totalBytes: Long,
+        localPath: String? = null,
+        errorMessage: String? = null
+    ) {
+        val entity = DownloadEntity(
+            id = id,
+            trackId = track.id,
+            type = type.name,
+            qualityLabel = qualityLabel,
+            videoQuality = videoQuality?.name,
+            status = status.name,
+            progress = progress.coerceIn(0f, 1f),
+            bytesDownloaded = bytesDownloaded.coerceAtLeast(0L),
+            totalBytes = totalBytes.coerceAtLeast(0L),
+            localPath = localPath,
+            errorMessage = errorMessage,
+            addedAt = System.currentTimeMillis()
+        )
+        db.withTransaction {
+            val isDone = status == DownloadStatus.COMPLETED
+            val merged = mergePreservingUserState(track, db.trackDao().getById(track.id))
+                .let { if (isDone) it.copy(isDownloaded = true) else it }
+            db.trackDao().upsert(merged)
+            db.downloadDao().upsert(entity)
+        }
+    }
+
     suspend fun removeDownload(item: DownloadItem) {
         item.localPath?.let { path -> runCatching { File(path).delete() } }
         db.withTransaction {

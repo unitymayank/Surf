@@ -374,6 +374,217 @@ pub fn smooth_visualizer_bands(prev: &[f32], next: &[f32], attack: f32, release:
         .collect()
 }
 
+/// Extended 12-band graphic equalizer center frequencies (Hz) matching ReChord/Auris/SimpMusic.
+pub const EQ_BAND_FREQUENCIES_12_HZ: [f64; 12] = [
+    25.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3150.0, 6300.0, 10_000.0, 14_000.0, 18_000.0,
+];
+
+/// A named 12-band equalizer preset with preamp compensation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqPreset {
+    pub name: &'static str,
+    pub category: &'static str,
+    pub gains_db_12: [f64; 12],
+    pub preamp_db: f64,
+}
+
+/// 22 curated EQ presets matching SimpMusic / ReChord / Auris / Echo.
+pub const EQ_PRESETS: [EqPreset; 22] = [
+    EqPreset { name: "Flat", category: "Reference", gains_db_12: [0.0; 12], preamp_db: 0.0 },
+    EqPreset { name: "Bass Boost", category: "Tonal", gains_db_12: [6.0, 5.5, 4.5, 3.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], preamp_db: -3.0 },
+    EqPreset { name: "Treble Boost", category: "Tonal", gains_db_12: [0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 1.5, 2.5, 4.0, 5.0, 5.5, 4.5], preamp_db: -2.5 },
+    EqPreset { name: "Vocal", category: "Focus", gains_db_12: [-2.0, -1.5, -1.0, 0.0, 1.5, 3.0, 3.5, 2.5, 1.0, 0.0, -1.0, -1.5], preamp_db: -2.0 },
+    EqPreset { name: "Rock", category: "Genre", gains_db_12: [4.5, 3.5, 2.0, 0.5, -1.0, -1.5, 0.5, 2.5, 3.5, 4.0, 3.5, 2.0], preamp_db: -2.5 },
+    EqPreset { name: "Pop", category: "Genre", gains_db_12: [1.5, 2.5, 3.0, 2.0, 0.0, -0.5, 0.5, 2.0, 2.5, 2.0, 1.5, 1.0], preamp_db: -1.5 },
+    EqPreset { name: "Jazz", category: "Genre", gains_db_12: [2.5, 2.0, 1.5, 1.0, 0.0, -0.5, -0.5, 0.5, 1.5, 2.0, 2.5, 1.5], preamp_db: -1.5 },
+    EqPreset { name: "Classical", category: "Genre", gains_db_12: [3.0, 2.5, 1.5, 0.5, 0.0, 0.0, -0.5, 0.0, 1.0, 2.0, 2.5, 3.0], preamp_db: -1.5 },
+    EqPreset { name: "Electronic", category: "Genre", gains_db_12: [5.0, 4.5, 3.0, 1.0, -1.5, -1.0, 0.5, 1.5, 3.0, 4.0, 4.5, 3.5], preamp_db: -3.0 },
+    EqPreset { name: "Hip-Hop", category: "Genre", gains_db_12: [5.5, 5.0, 3.5, 2.0, 0.0, -1.0, 0.0, 1.0, 2.0, 2.5, 2.0, 1.0], preamp_db: -3.0 },
+    EqPreset { name: "R&B", category: "Genre", gains_db_12: [3.5, 4.0, 3.0, 1.5, -0.5, -1.0, 0.5, 1.5, 2.0, 2.5, 2.0, 1.5], preamp_db: -2.0 },
+    EqPreset { name: "Acoustic", category: "Genre", gains_db_12: [2.5, 2.0, 1.0, 0.5, 1.0, 1.5, 1.0, 1.5, 2.5, 2.0, 1.5, 1.0], preamp_db: -1.5 },
+    EqPreset { name: "Dance", category: "Genre", gains_db_12: [4.5, 5.0, 3.5, 1.5, 0.0, -0.5, 0.5, 1.5, 3.0, 3.5, 3.0, 2.0], preamp_db: -2.5 },
+    EqPreset { name: "Lo-Fi", category: "Mood", gains_db_12: [2.0, 3.0, 2.5, 1.5, 0.5, 0.0, -1.0, -2.5, -4.0, -5.0, -6.0, -6.0], preamp_db: -1.0 },
+    EqPreset { name: "Metal", category: "Genre", gains_db_12: [4.0, 3.5, 2.0, -1.0, -2.5, -2.0, 1.0, 3.0, 4.0, 3.5, 2.5, 1.5], preamp_db: -2.5 },
+    EqPreset { name: "Podcast", category: "Focus", gains_db_12: [-4.0, -3.5, -2.0, 0.5, 2.5, 3.5, 3.0, 2.0, 0.5, -1.0, -2.0, -3.0], preamp_db: -2.0 },
+    EqPreset { name: "Late Night", category: "Mood", gains_db_12: [3.0, 2.5, 1.5, 0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -1.0, -2.0, -2.5], preamp_db: -1.5 },
+    EqPreset { name: "Studio Reference", category: "Reference", gains_db_12: [0.5, 0.5, 0.0, -0.5, 0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 0.0, -0.5], preamp_db: -0.5 },
+    EqPreset { name: "Warm Analog", category: "Mood", gains_db_12: [2.5, 3.0, 2.5, 1.5, 0.5, 0.0, -0.5, -1.0, -1.5, -2.0, -2.5, -3.0], preamp_db: -1.5 },
+    EqPreset { name: "Air & Sparkle", category: "Tonal", gains_db_12: [0.0, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.5, 2.5, 3.5, 4.5, 5.0], preamp_db: -2.0 },
+    EqPreset { name: "Club", category: "Mood", gains_db_12: [5.0, 4.5, 3.5, 2.0, 0.5, 0.0, 0.5, 1.5, 2.5, 3.0, 2.0, 1.0], preamp_db: -3.0 },
+    EqPreset { name: "Headphones", category: "Output", gains_db_12: [3.0, 2.5, 1.0, -0.5, 0.0, 0.5, 1.5, 2.0, 2.5, 2.0, 1.5, 1.0], preamp_db: -2.0 },
+];
+
+/// Finds a named EQ preset case-insensitively.
+pub fn find_eq_preset(name: &str) -> Option<&'static EqPreset> {
+    let target = name.trim();
+    EQ_PRESETS.iter().find(|p| p.name.eq_ignore_ascii_case(target))
+}
+
+/// Computes normalized biquad peaking coefficients for all 12 extended EQ bands.
+pub fn compute_12band_eq(sample_rate_hz: f64, gains_db: &[f64; 12], q: f64) -> [BiquadCoeffs; 12] {
+    let mut coeffs = [BiquadCoeffs::default(); 12];
+    for (i, &freq) in EQ_BAND_FREQUENCIES_12_HZ.iter().enumerate() {
+        coeffs[i] = compute_peaking_eq(sample_rate_hz, freq, gains_db[i], q);
+    }
+    coeffs
+}
+
+/// Applies mid-side vocal reduction (Karaoke / Sing mode).
+///
+/// `strength` is clamped to `[0.0, 1.0]`: `0.0` is untouched stereo, `1.0` fully removes
+/// the centered mid channel while preserving stereo side content. Non-finite inputs return `(0.0, 0.0)`.
+pub fn apply_mid_side_vocal_cut(left: f32, right: f32, strength: f32) -> (f32, f32) {
+    if !left.is_finite() || !right.is_finite() {
+        return (0.0, 0.0);
+    }
+    let s = if strength.is_finite() {
+        strength.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let mid = (left + right) * 0.5;
+    let side = (left - right) * 0.5;
+    let atten_mid = mid * (1.0 - s);
+    let out_l = (atten_mid + side).clamp(-1.0, 1.0);
+    let out_r = (atten_mid - side).clamp(-1.0, 1.0);
+    (out_l, out_r)
+}
+
+/// Delay state for a simple Bauer stereophonic-to-binaural (bs2b) stereo crossfeed processor.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Bs2bCrossfeedState {
+    lp_left: f64,
+    lp_right: f64,
+}
+
+impl Bs2bCrossfeedState {
+    /// Processes one stereo sample pair using a 1-pole low-pass crossfeed filter.
+    ///
+    /// Typical headphone settings: `cutoff_hz = 700.0`, `feed_db = 4.5`.
+    pub fn process_sample(
+        &mut self,
+        left: f32,
+        right: f32,
+        cutoff_hz: f64,
+        feed_db: f64,
+        sample_rate_hz: f64,
+    ) -> (f32, f32) {
+        if !left.is_finite() || !right.is_finite() || !sample_rate_hz.is_finite() || sample_rate_hz <= 0.0 {
+            self.lp_left = 0.0;
+            self.lp_right = 0.0;
+            return (0.0, 0.0);
+        }
+        let fc = if cutoff_hz.is_finite() {
+            cutoff_hz.clamp(200.0, 2000.0)
+        } else {
+            700.0
+        };
+        let fdb = if feed_db.is_finite() {
+            feed_db.clamp(0.0, 15.0)
+        } else {
+            4.5
+        };
+        let alpha = 1.0 - (-2.0 * PI * fc / sample_rate_hz).exp();
+        let feed_gain = 10.0_f64.powf(-fdb / 20.0) * 0.5;
+        let direct_gain = (1.0 - feed_gain).clamp(0.3, 1.0);
+
+        let l = left as f64;
+        let r = right as f64;
+        self.lp_left += alpha * (l - self.lp_left);
+        self.lp_right += alpha * (r - self.lp_right);
+
+        let out_l = (l * direct_gain + self.lp_right * feed_gain).clamp(-1.0, 1.0);
+        let out_r = (r * direct_gain + self.lp_left * feed_gain).clamp(-1.0, 1.0);
+
+        if out_l.is_finite() && out_r.is_finite() {
+            (out_l as f32, out_r as f32)
+        } else {
+            self.lp_left = 0.0;
+            self.lp_right = 0.0;
+            (0.0, 0.0)
+        }
+    }
+}
+
+/// Envelope state for a soft-knee night compressor with safety peak limiter.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct NightCompressorState {
+    envelope: f64,
+}
+
+impl NightCompressorState {
+    /// Compresses a single audio sample with soft knee and hard ±1.0 output limiter.
+    pub fn process_sample(
+        &mut self,
+        sample: f32,
+        threshold_db: f64,
+        ratio: f64,
+        knee_db: f64,
+        makeup_db: f64,
+        sample_rate_hz: f64,
+    ) -> f32 {
+        if !sample.is_finite() || !sample_rate_hz.is_finite() || sample_rate_hz <= 0.0 {
+            self.envelope = 0.0;
+            return 0.0;
+        }
+        let thr = if threshold_db.is_finite() {
+            threshold_db.clamp(-60.0, 0.0)
+        } else {
+            -18.0
+        };
+        let rat = if ratio.is_finite() {
+            ratio.clamp(1.0, 20.0)
+        } else {
+            4.0
+        };
+        let knee = if knee_db.is_finite() {
+            knee_db.clamp(0.0, 24.0)
+        } else {
+            6.0
+        };
+        let makeup = if makeup_db.is_finite() {
+            makeup_db.clamp(-12.0, 24.0)
+        } else {
+            0.0
+        };
+
+        let attack_coeff = (-1.0 / (0.005 * sample_rate_hz)).exp();
+        let release_coeff = (-1.0 / (0.080 * sample_rate_hz)).exp();
+        let abs_x = (sample as f64).abs();
+        let coeff = if abs_x > self.envelope {
+            attack_coeff
+        } else {
+            release_coeff
+        };
+        self.envelope = coeff * self.envelope + (1.0 - coeff) * abs_x;
+
+        let env_db = if self.envelope > 1e-9 {
+            20.0 * self.envelope.log10()
+        } else {
+            -180.0
+        };
+
+        let overshoot = env_db - thr;
+        let gain_reduction_db = if knee > 0.0 && overshoot > -knee * 0.5 && overshoot < knee * 0.5 {
+            let x = overshoot + knee * 0.5;
+            -((1.0 - 1.0 / rat) * (x * x) / (2.0 * knee))
+        } else if overshoot >= knee * 0.5 {
+            -overshoot * (1.0 - 1.0 / rat)
+        } else {
+            0.0
+        };
+
+        let total_gain = 10.0_f64.powf((gain_reduction_db + makeup) / 20.0);
+        let out = (sample as f64) * total_gain;
+        if out.is_finite() {
+            out.clamp(-1.0, 1.0) as f32
+        } else {
+            self.envelope = 0.0;
+            0.0
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,5 +664,43 @@ mod tests {
         let smoothed = smooth_visualizer_bands(&[0.0; 16], &energies, 0.5, 0.2);
         assert_eq!(smoothed.len(), 16);
         assert!(smoothed.iter().all(|&v| v.is_finite() && (0.0..=1.0).contains(&v)));
+    }
+
+    #[test]
+    fn eq_12band_and_22_presets_are_valid() {
+        assert_eq!(EQ_PRESETS.len(), 22);
+        let bass = find_eq_preset("bass boost").unwrap();
+        let coeffs = compute_12band_eq(48_000.0, &bass.gains_db_12, 1.41);
+        assert_eq!(coeffs.len(), 12);
+        assert!(coeffs.iter().all(|c| c.b0.is_finite() && c.a1.is_finite()));
+    }
+
+    #[test]
+    fn mid_side_vocal_cut_crossfeed_and_compressor_are_safe() {
+        // Pure centered vocal (L == R) cancels at strength 1.0.
+        let (l, r) = apply_mid_side_vocal_cut(0.8, 0.8, 1.0);
+        assert!(l.abs() < 1e-6 && r.abs() < 1e-6);
+        // Hard-panned stereo signal retains side component.
+        let (pl, pr) = apply_mid_side_vocal_cut(0.8, -0.8, 1.0);
+        assert!((pl - 0.8).abs() < 1e-6 && (pr + 0.8).abs() < 1e-6);
+        assert_eq!(apply_mid_side_vocal_cut(f32::NAN, 0.5, 1.0), (0.0, 0.0));
+
+        // bs2b crossfeed bleeds left signal slightly into right channel.
+        let mut xfeed = Bs2bCrossfeedState::default();
+        let mut right_sum = 0.0_f32;
+        for _ in 0..64 {
+            let (ol, or) = xfeed.process_sample(0.8, 0.0, 700.0, 4.5, 48_000.0);
+            assert!(ol.is_finite() && or.is_finite());
+            right_sum += or;
+        }
+        assert!(right_sum > 0.1);
+
+        // Night compressor limits peaks safely within [-1.0, 1.0].
+        let mut comp = NightCompressorState::default();
+        for _ in 0..128 {
+            let y = comp.process_sample(1.0, -18.0, 4.0, 6.0, 3.0, 48_000.0);
+            assert!(y.is_finite() && (-1.0..=1.0).contains(&y));
+        }
+        assert_eq!(comp.process_sample(f32::NAN, -18.0, 4.0, 6.0, 0.0, 48_000.0), 0.0);
     }
 }

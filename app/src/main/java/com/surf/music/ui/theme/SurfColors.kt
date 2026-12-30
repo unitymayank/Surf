@@ -109,6 +109,16 @@ val LightSurfColors = SurfExtendedColors(
     isAmoled = false
 )
 
+@Immutable
+enum class SurfAccentPreset(val label: String, val darkAccent: Color, val lightAccent: Color) {
+    SURF_CYAN("Surf Cyan", Color(0xFF22D3EE), Color(0xFF0284C7)),
+    NOTHING_RED("Nothing", Color(0xFFD71921), Color(0xFFB91C1C)),
+    CYBERPUNK("Cyberpunk", Color(0xFFFDE047), Color(0xFFCA8A04)),
+    APPLE_PINK("Apple Music", Color(0xFFFA2D48), Color(0xFFD81B3E)),
+    EMERALD("Studio", Color(0xFF34D399), Color(0xFF047857)),
+    AMBER_VINYL("Vinyl Gold", Color(0xFFFBBF24), Color(0xFFB45309))
+}
+
 fun fidelityTierColor(tier: AudioQualityTier, isDark: Boolean = true): Color = when (tier) {
     AudioQualityTier.BIT_PERFECT -> if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
     AudioQualityTier.HI_RES -> if (isDark) Color(0xFF22D3EE) else Color(0xFF0369A1)

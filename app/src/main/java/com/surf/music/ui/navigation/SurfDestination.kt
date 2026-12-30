@@ -1,6 +1,7 @@
 package com.surf.music.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
@@ -15,7 +16,8 @@ enum class SurfDestination(
     val route: String,
     val label: String,
     val icon: ImageVector,
-    val showInPrimaryBar: Boolean = false
+    val showInPrimaryBar: Boolean = false,
+    val showInRail: Boolean = true
 ) {
     HOME("home", "Home", Icons.Rounded.Home, showInPrimaryBar = true),
     EXPLORE("explore", "Explore", Icons.Rounded.Explore, showInPrimaryBar = true),
@@ -24,9 +26,11 @@ enum class SurfDestination(
     AUDIO_LAB("audio_lab", "Audio Lab", Icons.Rounded.Equalizer, showInPrimaryBar = true),
     DOWNLOADS("downloads", "Downloads", Icons.Rounded.Download),
     STATS("stats", "Stats", Icons.Rounded.AutoGraph),
-    SETTINGS("settings", "Settings", Icons.Rounded.Settings);
+    SETTINGS("settings", "Settings", Icons.Rounded.Settings),
+    DETAIL("detail", "Detail", Icons.Rounded.Album, showInPrimaryBar = false, showInRail = false);
 
     companion object {
         val primaryItems: List<SurfDestination> = entries.filter { it.showInPrimaryBar }
+        val railItems: List<SurfDestination> = entries.filter { it.showInRail }
     }
 }

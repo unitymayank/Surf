@@ -1,7 +1,11 @@
 package com.surf.music.ui.player
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -187,7 +191,12 @@ fun OutputDeviceSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .liquidGlass(RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .toggleable(
+                        value = usbDacState.bitPerfectEnabled,
+                        role = Role.Switch,
+                        onValueChange = onToggleBitPerfect
+                    )
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -195,7 +204,7 @@ fun OutputDeviceSheet(
                     Text("USB DAC Bit-Perfect Mode", color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
                     Text(usbDacState.statusMessage, color = colors.textSecondary, style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = usbDacState.bitPerfectEnabled, onCheckedChange = onToggleBitPerfect)
+                Switch(checked = usbDacState.bitPerfectEnabled, onCheckedChange = null)
             }
             Spacer(Modifier.height(16.dp))
         }
@@ -209,6 +218,17 @@ fun AudioFidelityDialog(
 ) {
     val colors = LocalSurfColors.current
     val tierColor = fidelityTierColor(score.tier, colors.isDark)
+
+    val pipelineTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "pipelinePulse")
+    val pulseIndex by pipelineTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 5f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(durationMillis = 2800, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "pulseStage"
+    )
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -230,24 +250,29 @@ fun AudioFidelityDialog(
                 FidelityBadge(tier = score.tier, label = "${score.totalScore}/100")
             }
 
-            // 5-stage pipeline visualization (Auris style)
+            // 5-stage animated pipeline visualization (Auris AudioPipelineDialog style)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(colors.background.copy(alpha = 0.55f))
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("Source", "Decode", "DSP", "Mixer", if (score.isBitPerfect) "DAC" else "Out").forEach { stage ->
+                listOf("Decoder", "DSP", "Resample", "Mixer", if (score.isBitPerfect) "DAC" else "Out").forEachIndexed { idx, stage ->
+                    val active = kotlin.math.abs(pulseIndex - idx) < 0.85f
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(tierColor.copy(alpha = 0.18f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .background(tierColor.copy(alpha = if (active) 0.42f else 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 5.dp)
                     ) {
-                        Text(stage, color = tierColor, style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            stage,
+                            color = if (active) Color.White else tierColor,
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 }
             }

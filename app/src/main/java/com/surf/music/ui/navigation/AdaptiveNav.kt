@@ -142,7 +142,7 @@ fun SurfNavigationRail(
             )
         }
         Spacer(Modifier.height(10.dp))
-        SurfDestination.entries.forEach { dest ->
+        SurfDestination.railItems.forEach { dest ->
             val selected = currentRoute == dest.route
             val tint by animateColorAsState(
                 targetValue = if (selected) colors.accent else colors.textSecondary,

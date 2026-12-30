@@ -4,12 +4,16 @@ import com.surf.music.core.data.db.LyricsCacheDao
 import com.surf.music.core.data.db.LyricsCacheEntity
 import com.surf.music.core.model.LyricsDocument
 import com.surf.music.core.model.LyricsLine
+import com.surf.music.core.model.LyricsRaceResult
 import com.surf.music.core.model.LyricsSource
 import com.surf.music.core.model.LyricsSyncType
 import com.surf.music.core.model.LyricsWord
 import com.surf.music.core.model.Track
 import com.surf.music.core.rust.LyricsEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -27,8 +31,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
- * Fetches synced/plain lyrics with fallback chain:
- * Room cache -> LRCLib `/api/get` (exact) -> LRCLib `/api/search` (±5s fuzzy, preferring synced) -> fallback.
+ * Multi-provider parallel lyrics race:
+ * Room cache -> parallel race of BetterLyrics (TTML syllable-synced) + LRCLib exact + LRCLib fuzzy search (±5s) -> fallback.
  */
 class LyricsRepository(
     private val lyricsCacheDao: LyricsCacheDao,
@@ -48,30 +52,38 @@ class LyricsRepository(
                     ?.let { return@withContext it }
             }
         }
+        val race = raceLyricsProviders(track)
+        if (!race.best.isEmpty && race.best.source != LyricsSource.FALLBACK) {
+            cache(race.best)
+        }
+        race.best
+    }
 
-        // 1. Exact LRCLib lookup
-        val exact = fetchFromLrcLibGet(track).getOrNull()
-        if (exact != null && !exact.isEmpty && exact.isSynced) {
-            cache(exact)
-            return@withContext exact
+    /**
+     * Runs BetterLyrics TTML, LRCLib exact, and LRCLib fuzzy search in parallel
+     * and returns the best result plus all non-empty provider candidates for the UI picker.
+     */
+    suspend fun raceLyricsProviders(track: Track): LyricsRaceResult = withContext(Dispatchers.IO) {
+        if (track.id.startsWith("surf_demo_")) {
+            val demo = fallbackLyricsFor(track)
+            return@withContext LyricsRaceResult(best = demo, providers = listOf(demo))
         }
 
-        // 2. Fuzzy LRCLib search (±5s duration guard, prefer synced over plain)
-        val searched = fetchFromLrcLibSearch(track).getOrNull()
-        if (searched != null && !searched.isEmpty) {
-            if (exact == null || exact.isEmpty || (!exact.isSynced && searched.isSynced)) {
-                cache(searched)
-                return@withContext searched
-            }
+        val candidates = coroutineScope {
+            val betterJob = async { fetchFromBetterLyrics(track).getOrNull() }
+            val exactJob = async { fetchFromLrcLibGet(track).getOrNull() }
+            val searchJob = async { fetchFromLrcLibSearch(track).getOrNull() }
+            listOfNotNull(betterJob.await(), exactJob.await(), searchJob.await())
+                .filter { !it.isEmpty || it.isInstrumental }
         }
 
-        if (exact != null && !exact.isEmpty) {
-            cache(exact)
-            return@withContext exact
-        }
+        val best = candidates.maxByOrNull { scoreSyncQuality(it) }
+            ?: fallbackLyricsFor(track)
 
-        // 3. Graceful fallback (demo word-synced lyrics or empty state)
-        fallbackLyricsFor(track)
+        LyricsRaceResult(
+            best = best,
+            providers = candidates.sortedByDescending { scoreSyncQuality(it) }
+        )
     }
 
     suspend fun saveCustomLyrics(trackId: String, rawText: String): LyricsDocument {
@@ -80,7 +92,54 @@ class LyricsRepository(
         return doc
     }
 
-    private fun fetchFromLrcLibGet(track: Track): Result<LyricsDocument> = runCatching {
+    private fun scoreSyncQuality(doc: LyricsDocument): Int = when {
+        doc.syncType == LyricsSyncType.SYLLABLE_SYNCED -> 100
+        doc.syncType == LyricsSyncType.WORD_SYNCED -> 85
+        doc.syncType == LyricsSyncType.LINE_SYNCED -> 70
+        doc.isInstrumental -> 60
+        doc.syncType == LyricsSyncType.PLAIN -> 30
+        else -> 0
+    } + if (doc.source == LyricsSource.BETTER_LYRICS) 5 else 0
+
+    private fun fetchFromBetterLyrics(track: Track): Result<LyricsDocument> = try {
+        val urlBuilder = "https://lyrics-api.boidu.dev/getLyrics".toHttpUrl().newBuilder()
+            .addQueryParameter("s", track.title)
+            .addQueryParameter("a", track.artist)
+        if (!track.album.isNullOrBlank()) {
+            urlBuilder.addQueryParameter("al", track.album)
+        }
+        if (track.durationMs > 0L) {
+            urlBuilder.addQueryParameter("d", (track.durationMs / 1000L).toString())
+        }
+        val request = Request.Builder()
+            .url(urlBuilder.build())
+            .header("User-Agent", "SurfMusic/1.0 (Android)")
+            .get()
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return Result.failure(IllegalStateException("BetterLyrics HTTP ${response.code}"))
+            val body = response.body?.string().orEmpty()
+            val obj = json.parseToJsonElement(body).jsonObject
+            val ttml = obj["ttml"]?.jsonPrimitive?.contentOrNull
+                ?: return Result.success(LyricsDocument(trackId = track.id, title = track.title, artist = track.artist, source = LyricsSource.BETTER_LYRICS))
+            Result.success(
+                LyricsEngine.parseTtml(
+                    trackId = track.id,
+                    raw = ttml,
+                    source = LyricsSource.BETTER_LYRICS,
+                    title = track.title,
+                    artist = track.artist
+                )
+            )
+        }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+
+    private fun fetchFromLrcLibGet(track: Track): Result<LyricsDocument> = try {
         val urlBuilder = "https://lrclib.net/api/get".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", track.title)
             .addQueryParameter("artist_name", track.artist)
@@ -98,14 +157,18 @@ class LyricsRepository(
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("LRCLib HTTP ${response.code}")
+            if (!response.isSuccessful) return Result.failure(IllegalStateException("LRCLib HTTP ${response.code}"))
             val body = response.body?.string().orEmpty()
             val obj = json.parseToJsonElement(body).jsonObject
-            parseLrcLibObject(track, obj)
+            Result.success(parseLrcLibObject(track, obj))
         }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
-    private fun fetchFromLrcLibSearch(track: Track): Result<LyricsDocument> = runCatching {
+    private fun fetchFromLrcLibSearch(track: Track): Result<LyricsDocument> = try {
         val query = "${track.artist} ${track.title}".trim()
         val url = "https://lrclib.net/api/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", query)
@@ -118,7 +181,7 @@ class LyricsRepository(
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("LRCLib search HTTP ${response.code}")
+            if (!response.isSuccessful) return Result.failure(IllegalStateException("LRCLib search HTTP ${response.code}"))
             val body = response.body?.string().orEmpty()
             val array = json.parseToJsonElement(body).jsonArray
             val targetSec = track.durationMs / 1000.0
@@ -132,12 +195,15 @@ class LyricsRepository(
                 parseLrcLibObject(track, obj).takeIf { !it.isEmpty || it.isInstrumental }
             }
 
-            candidates.firstOrNull { it.syncType == LyricsSyncType.SYLLABLE_SYNCED }
-                ?: candidates.firstOrNull { it.syncType == LyricsSyncType.WORD_SYNCED }
-                ?: candidates.firstOrNull { it.isSynced }
-                ?: candidates.firstOrNull()
-                ?: LyricsDocument(trackId = track.id, title = track.title, artist = track.artist)
+            Result.success(
+                candidates.maxByOrNull { scoreSyncQuality(it) }
+                    ?: LyricsDocument(trackId = track.id, title = track.title, artist = track.artist)
+            )
         }
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
     private fun parseLrcLibObject(track: Track, obj: JsonObject): LyricsDocument {

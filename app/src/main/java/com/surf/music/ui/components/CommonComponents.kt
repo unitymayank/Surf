@@ -333,22 +333,22 @@ fun TrackRow(
             }
         }
         if (onToggleLike != null) {
-            IconButton(onClick = onToggleLike, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onToggleLike, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = if (track.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     contentDescription = if (track.isLiked) "Unlike" else "Like",
                     tint = if (track.isLiked) colors.danger else colors.textTertiary,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
         if (onMoreClick != null) {
-            IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onMoreClick, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Track options",
                     tint = colors.textTertiary,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

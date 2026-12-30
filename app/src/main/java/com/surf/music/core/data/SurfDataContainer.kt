@@ -35,6 +35,7 @@ class SurfDataContainer(context: Context) {
     val returnYouTubeDislikeClient = ReturnYouTubeDislikeClient()
     val localHiResScanner = LocalHiResScanner(appContext)
     val spotifySyncManager = SpotifySyncManager()
+    val downloadManager = SurfDownloadManager(appContext, libraryRepository, innerTubeClient)
 
     val demoTracks: List<Track> = listOf(
         Track(

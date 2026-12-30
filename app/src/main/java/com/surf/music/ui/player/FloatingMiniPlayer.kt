@@ -191,19 +191,27 @@ fun FloatingMiniPlayer(
                 IconButton(
                     onClick = onTogglePlayPause,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(colors.accentSoft)
                 ) {
-                    Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                        tint = colors.accent
-                    )
+                    if (playbackState.isBuffering) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            color = colors.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                            tint = colors.accent
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onSkipNext,
-                    modifier = Modifier.size(38.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
@@ -212,19 +220,29 @@ fun FloatingMiniPlayer(
                     )
                 }
             }
-            // Live progress hairline
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(colors.glassBorder.copy(alpha = 0.35f))
-            ) {
+            // Live progress hairline or buffering bar
+            if (playbackState.isBuffering) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    color = colors.accent,
+                    trackColor = colors.glassBorder.copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.5.dp)
+                )
+            } else {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(progress)
+                        .fillMaxWidth()
                         .height(2.5.dp)
-                        .background(colors.accent)
-                )
+                        .background(colors.glassBorder.copy(alpha = 0.35f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress)
+                            .height(2.5.dp)
+                            .background(colors.accent)
+                    )
+                }
             }
         }
     }

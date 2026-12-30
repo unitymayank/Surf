@@ -1,5 +1,6 @@
 package com.surf.music.ui
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -23,11 +24,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -35,6 +38,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.surf.music.SurfApp
 import com.surf.music.core.model.AppSettings
+import com.surf.music.core.model.DownloadType
 import com.surf.music.core.model.ListeningStats
 import com.surf.music.core.model.Track
 import com.surf.music.ui.navigation.FloatingLiquidBottomBar
@@ -43,6 +47,8 @@ import com.surf.music.ui.navigation.SurfNavigationRail
 import com.surf.music.ui.player.FloatingMiniPlayer
 import com.surf.music.ui.player.NowPlayingSheet
 import com.surf.music.ui.screens.AudioLabScreen
+import com.surf.music.ui.screens.DetailPayload
+import com.surf.music.ui.screens.DetailScreen
 import com.surf.music.ui.screens.DownloadsScreen
 import com.surf.music.ui.screens.ExploreScreen
 import com.surf.music.ui.screens.HomeScreen
@@ -63,6 +69,7 @@ fun SurfRoot(
 ) {
     val data = app.dataContainer
     val player = app.playerController
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val settings by data.settingsRepository.settings.collectAsState(initial = AppSettings())
@@ -87,17 +94,43 @@ fun SurfRoot(
     val currentRoute = navBackStackEntry?.destination?.route ?: SurfDestination.HOME.route
 
     var isNowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+    var activeDetail by remember { mutableStateOf<DetailPayload?>(null) }
+    var activeDetailId by rememberSaveable { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = isNowPlayingOpen) {
         isNowPlayingOpen = false
     }
 
-    val navigateTo: (SurfDestination) -> Unit = { dest ->
-        if (currentRoute != dest.route) {
-            navController.navigate(dest.route) {
-                popUpTo(SurfDestination.HOME.route) { saveState = true }
+    val navigateTo: (SurfDestination) -> Unit = remember(navController, currentRoute) {
+        { dest ->
+            if (currentRoute != dest.route) {
+                navController.navigate(dest.route) {
+                    popUpTo(SurfDestination.HOME.route) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+    }
+
+    val openDetail: (DetailPayload) -> Unit = remember(navController) {
+        { payload ->
+            activeDetail = payload
+            activeDetailId = payload.id
+            navController.navigate(SurfDestination.DETAIL.route) {
                 launchSingleTop = true
-                restoreState = true
+            }
+        }
+    }
+
+    val shareText: (String) -> Unit = remember(context) {
+        { text ->
+            runCatching {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                context.startActivity(Intent.createChooser(intent, "Share"))
             }
         }
     }
@@ -119,15 +152,19 @@ fun SurfRoot(
         onConsumeDeepLink()
     }
 
-    val toggleLike: (Track) -> Unit = { track ->
-        scope.launch(Dispatchers.IO) {
-            data.libraryRepository.toggleLike(track)
+    val toggleLike: (Track) -> Unit = remember(scope, data) {
+        { track ->
+            scope.launch(Dispatchers.IO) {
+                data.libraryRepository.toggleLike(track)
+            }
         }
     }
 
-    val updateSettings: ((AppSettings) -> AppSettings) -> Unit = { transform ->
-        scope.launch(Dispatchers.IO) {
-            data.settingsRepository.update(transform)
+    val updateSettings: ((AppSettings) -> AppSettings) -> Unit = remember(scope, data) {
+        { transform ->
+            scope.launch(Dispatchers.IO) {
+                data.settingsRepository.update(transform)
+            }
         }
     }
 
@@ -137,7 +174,7 @@ fun SurfRoot(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
-            val navBarInset = androidx.compose.foundation.layout.WindowInsets.navigationBars
+            val navBarInset = WindowInsets.navigationBars
                 .asPaddingValues()
                 .calculateBottomPadding()
             val bottomContentPadding = PaddingValues(bottom = (if (useRail) 104.dp else 178.dp) + navBarInset)
@@ -168,6 +205,12 @@ fun SurfRoot(
                                 onOpenDownloads = { navigateTo(SurfDestination.DOWNLOADS) },
                                 onOpenStats = { navigateTo(SurfDestination.STATS) },
                                 onOpenSettings = { navigateTo(SurfDestination.SETTINGS) },
+                                onOpenSearch = { navigateTo(SurfDestination.SEARCH) },
+                                onOpenDetail = openDetail,
+                                libraryPlaylists = playlists,
+                                onLoadLiveHome = {
+                                    data.innerTubeClient.getHomeFeed().getOrDefault(emptyList())
+                                },
                                 bottomPadding = bottomContentPadding
                             )
                         }
@@ -177,8 +220,86 @@ fun SurfRoot(
                                 playbackState = playbackState,
                                 onPlayTrack = { track, q -> player.playTrack(track, q) },
                                 onToggleLike = toggleLike,
+                                onOpenDetail = openDetail,
                                 bottomPadding = bottomContentPadding
                             )
+                        }
+                        composable(SurfDestination.DETAIL.route) {
+                            val detail = activeDetail ?: remember(activeDetailId, playlists, allTracks) {
+                                val key = activeDetailId ?: return@remember null
+                                when {
+                                    key.startsWith("playlist_") -> {
+                                        val plId = key.removePrefix("playlist_")
+                                        playlists.firstOrNull { it.id == plId }?.let { DetailPayload.PlaylistDetail(it) }
+                                    }
+                                    key.startsWith("album_") -> {
+                                        val albId = key.removePrefix("album_")
+                                        val matching = allTracks.filter { (it.albumId ?: "alb_${it.id}") == albId }
+                                        matching.firstOrNull()?.let { lead ->
+                                            DetailPayload.AlbumDetail(
+                                                com.surf.music.core.model.Album(
+                                                    id = albId,
+                                                    title = lead.album ?: lead.title,
+                                                    artist = lead.artist,
+                                                    artistId = lead.artistId,
+                                                    artworkUrl = lead.artworkUrl,
+                                                    year = lead.year,
+                                                    trackCount = matching.size,
+                                                    totalDurationMs = matching.sumOf { it.durationMs },
+                                                    tracks = matching
+                                                )
+                                            )
+                                        }
+                                    }
+                                    key.startsWith("artist_") -> {
+                                        val artId = key.removePrefix("artist_")
+                                        val matching = allTracks.filter { (it.artistId ?: "art_${it.id}") == artId }
+                                        matching.firstOrNull()?.let { lead ->
+                                            DetailPayload.ArtistDetail(
+                                                com.surf.music.core.model.Artist(
+                                                    id = artId,
+                                                    name = lead.artist,
+                                                    imageUrl = lead.artworkUrl,
+                                                    topTracks = matching
+                                                )
+                                            )
+                                        }
+                                    }
+                                    else -> null
+                                }
+                            }
+                            if (detail != null) {
+                                DetailScreen(
+                                    payload = detail,
+                                    relatedTracks = allTracks.ifEmpty { data.demoTracks },
+                                    playbackState = playbackState,
+                                    onBack = { navController.popBackStack() },
+                                    onPlayTrack = { track, q -> player.playTrack(track, q) },
+                                    onToggleLike = toggleLike,
+                                    onDownloadAll = { tracksToDownload ->
+                                        tracksToDownload.forEach { t ->
+                                            data.downloadManager.startDownload(t, DownloadType.AUDIO)
+                                        }
+                                    },
+                                    onShare = shareText,
+                                    bottomPadding = bottomContentPadding
+                                )
+                            } else {
+                                HomeScreen(
+                                    sections = data.initialHomeSections,
+                                    moods = data.defaultMoods,
+                                    playbackState = playbackState,
+                                    onPlayTrack = { track, q -> player.playTrack(track, q) },
+                                    onToggleLike = toggleLike,
+                                    onOpenDownloads = { navigateTo(SurfDestination.DOWNLOADS) },
+                                    onOpenStats = { navigateTo(SurfDestination.STATS) },
+                                    onOpenSettings = { navigateTo(SurfDestination.SETTINGS) },
+                                    onOpenSearch = { navigateTo(SurfDestination.SEARCH) },
+                                    onOpenDetail = openDetail,
+                                    libraryPlaylists = playlists,
+                                    bottomPadding = bottomContentPadding
+                                )
+                            }
                         }
                         composable(SurfDestination.SEARCH.route) {
                             SearchScreen(
@@ -232,6 +353,12 @@ fun SurfRoot(
                             DownloadsScreen(
                                 downloads = downloads,
                                 cacheSizeMb = settings.cacheSizeMb,
+                                onPauseDownload = { item -> data.downloadManager.pauseDownload(item) },
+                                onRetryDownload = { item ->
+                                    data.downloadManager.startDownload(item.track, item.type, item.videoQuality)
+                                },
+                                onCancelDownload = { item -> data.downloadManager.cancelAndDelete(item) },
+                                onDeleteDownload = { item -> data.downloadManager.cancelAndDelete(item) },
                                 bottomPadding = bottomContentPadding
                             )
                         }
@@ -316,7 +443,16 @@ fun SurfRoot(
                     onCancelSleep = player::cancelSleepTimer,
                     onToggleBitPerfect = player::setBitPerfectEnabled,
                     onPlayQueueTrack = { track -> player.playTrack(track) },
-                    onRemoveFromQueue = player::removeFromQueue
+                    onRemoveFromQueue = player::removeFromQueue,
+                    activePlayer = player.activePlayer,
+                    onDownload = {
+                        playbackState.currentTrack?.let { t ->
+                            data.downloadManager.startDownload(t, DownloadType.AUDIO)
+                        }
+                    },
+                    onStartRadio = {
+                        playbackState.currentTrack?.let { t -> player.startRadio(t) }
+                    }
                 )
             }
         }
