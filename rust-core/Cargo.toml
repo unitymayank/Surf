@@ -1,0 +1,10 @@
+[package]
+name = "surf-core"
+version = "0.1.0"
+edition = "2021"
+description = "High-performance zero-dependency core algorithms for Surf music player"
+license = "MIT"
+
+[lib]
+name = "surf_core"
+path = "src/lib.rs"

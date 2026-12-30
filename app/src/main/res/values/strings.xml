@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Surf</string>
+    <string name="app_tagline">Pure sound. Zero noise.</string>
+    <string name="playback_channel_name">Surf Playback</string>
+    <string name="playback_channel_description">Media playback controls and current track information</string>
+    <string name="auto_root_title">Surf</string>
+    <string name="auto_home_title">Home</string>
+    <string name="auto_liked_title">Liked Songs</string>
+    <string name="auto_playlists_title">Playlists</string>
+    <string name="auto_local_title">Local Hi-Res</string>
+    <string name="auto_recent_title">Recently Played</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized ocean wave / soundwave emblem for Surf -->
+    <path
+        android:fillColor="#FF22D3EE"
+        android:pathData="M28,62 C36,42 46,42 54,54 C62,66 72,66 80,46 L80,58 C72,76 62,76 54,64 C46,52 36,52 28,72 Z" />
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M34,46 C40,32 48,32 54,42 C60,52 68,52 74,38 L74,45 C68,58 60,58 54,48 C48,38 40,38 34,52 Z" />
+</vector>
