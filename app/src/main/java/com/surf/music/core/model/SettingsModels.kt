@@ -39,6 +39,7 @@ enum class ThemeMode(val label: String) {
 
 @Serializable
 data class AppSettings(
+    val selectedExperience: PlayerExperience = PlayerExperience.ECHO_MUSIC,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val dynamicColors: Boolean = true,
     val albumArtMeshEnabled: Boolean = true,

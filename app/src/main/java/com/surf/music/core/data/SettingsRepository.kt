@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.surf.music.core.model.AppSettings
 import com.surf.music.core.model.EqualizerState
 import com.surf.music.core.model.LyricsStyle
+import com.surf.music.core.model.PlayerExperience
 import com.surf.music.core.model.SkinType
 import com.surf.music.core.model.ThemeMode
 import com.surf.music.core.model.VisualizerStyle
@@ -29,6 +30,11 @@ class SettingsRepository(private val context: Context) {
         ignoreUnknownKeys = true
         encodeDefaults = true
         prettyPrint = false
+    }
+
+    private val prettyJson = Json {
+        prettyPrint = true
+        encodeDefaults = true
     }
 
     private val settingsKey = stringPreferencesKey("app_settings_json")
@@ -54,6 +60,7 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setSelectedExperience(experience: PlayerExperience) = update { it.copy(selectedExperience = experience) }
     suspend fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
     suspend fun setSkinType(skin: SkinType) = update { it.copy(skinType = skin) }
     suspend fun setLyricsStyle(style: LyricsStyle) = update { it.copy(lyricsStyle = style) }
@@ -64,7 +71,7 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun exportBackupJson(): String {
         val current = current()
-        return Json { prettyPrint = true; encodeDefaults = true }.encodeToString(current)
+        return prettyJson.encodeToString(current)
     }
 
     suspend fun importBackupJson(rawJson: String): Result<AppSettings> = runCatching {

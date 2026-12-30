@@ -1,0 +1,17 @@
+# Surf Wave 3 — Experience Integration Reports (Agent 4)
+
+All 6 additional player experiences implement `com.surf.music.core.experience.ExperienceModule` and share the single `SurfPlayerController` and `SurfDataContainer` through `ExperienceContext` (zero duplicate `ExoPlayer` or `MediaLibraryService` instances). Echo Music (`experiences/echo/EchoExperience.kt`) is owned by Agent 2 and remains the default experience.
+
+| Experience | Package / Entry Point | Accent | Distinctive UX & Signature Features | License / Attribution Note |
+| :--- | :--- | :--- | :--- | :--- |
+| **SimpMusic** | `experiences/simpmusic/SimpMusicExperience.kt` (`SimpMusicExperience`) | `#1DB954` | M3 Expressive / Spotify layout, `WavySeekBar` scrubber, SoundCloud-style waveform bar preview, SponsorBlock + RYD spotlight card, quick lyrics bar opening `SyncedLyricsPanel`, 10-band EQ preset tab | GPL-3.0 + Sec 7 (clean-room UI inspired by SimpMusic) |
+| **MeeTube** | `experiences/meetube/MeeTubeExperience.kt` (`MeeTubeExperience`) | `#FF4D4F` | Dual **YouTube Video ↔ MeeTune Music** toggle, Liquid Glass floating rod nav, live Media3 `PlayerView` `VIDEO_MODE` (`onRelease` detaches surface cleanly), 4K quality picker, SponsorBlock skip count, Dual Captions / Lyrics toggle | GPL-3.0 (clean-room UI inspired by MeeTube) |
+| **ReChord** | `experiences/rechord/ReChordExperience.kt` (`ReChordExperience`) | `#FBBF24` | Audiophile Hi-Res hub, interactive **Vinyl Skin (6 finishes + `withFrameNanos` spin + polar law-of-cosines tonearm)**, **Poster** bold editorial skin, dual-reel **Tape Deck**, **Speaker** cone, USB DAC bit-perfect switch, local Hi-Res scanner | GPL-3.0 (clean-room UI inspired by ReChord) |
+| **wavr** | `experiences/wavr/WavrExperience.kt` (`WavrExperience`) | `#38BDF8` / `#E2E8F0` | Obsidian black-silver glass, **Dial** rotary progress ring, **Dot Matrix** progress bar, **3-band crossover waveform** (`<200Hz / 200-2500Hz / >2500Hz`), Spotify Library Sync hub, Replay/Wrapped card | AGPL-3.0 / NOTICE discrepancy noted — clean-room UI only, no copied code or `AiSList` |
+| **BitChord** | `experiences/bitchord/BitChordExperience.kt` (`BitChordExperience`) | `#FA2D48` | Apple Music-clean editorial layout, animated artwork `MeshGradientBackground`, spring-scaled artwork, thin scrubber, held-note glow lyrics preview, Play/Pause morph, Replay highlight | GPL-3.0 (clean-room UI inspired by BitChord; no proprietary SF Pro fonts bundled) |
+| **Auris** | `experiences/auris/AurisExperience.kt` (`AurisExperience`) | `#22D3EE` | Honest Lossless / NerdStats telemetry card, live animated 5-stage `AudioFidelityDialog` pipeline, interactive **Classipod (iPod Classic) Click-Wheel** mode with working Prev/Next/OK/Play/Menu controls, Cover Flow horizontal artwork deck | GPL-3.0 (clean-room UI inspired by Auris) |
+
+## Verification Contract
+- **No dead buttons**: Every interactive control calls real `context.player` (`playTrack`, `togglePlayPause`, `skipNext`, `skipPrevious`, `seekTo`, `setVideoQuality`, `toggleVideoMode`, `setBitPerfectEnabled`, `setEqEnabled`, `selectEqPreset`, `refreshLyrics`), `context.data` (`libraryRepository`, `localHiResScanner`, `spotifySyncManager`), or `context.onUpdateSettings`.
+- **Instant Experience Switching**: Every experience exposes an accessible `48.dp` `SwapHoriz` switcher button invoking `context.onOpenExperienceSettings()`.
+- **State Preservation**: All tab, deck mode, vinyl finish, classic/modern, search query, and lyrics sheet toggles use `rememberSaveable`.

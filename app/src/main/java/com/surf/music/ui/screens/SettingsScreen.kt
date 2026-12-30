@@ -252,6 +252,61 @@ fun SettingsScreen(
             }
         }
 
+        // Prominent Player Experience Switcher (all 7 experiences, instant restartless switch)
+        item {
+            val activeExp = settings.selectedExperience
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .liquidGlass(shape = RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PLAYER EXPERIENCE",
+                            color = colors.accent,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${activeExp.displayName}${if (activeExp == com.surf.music.core.model.PlayerExperience.DEFAULT) " (Default)" else ""}",
+                            color = colors.textPrimary,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = activeExp.tagline,
+                            color = colors.textSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.surf.music.core.model.PlayerExperience.entries.forEach { exp ->
+                        GlassChip(
+                            label = exp.shortName,
+                            selected = exp == activeExp,
+                            onClick = {
+                                onUpdateSettings { it.copy(selectedExperience = exp) }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         // Live Search Bar
         item {
             Column(

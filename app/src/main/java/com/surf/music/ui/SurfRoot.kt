@@ -3,12 +3,17 @@ package com.surf.music.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,9 +21,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,17 +39,33 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.surf.music.SurfApp
+import com.surf.music.core.audio.ExperienceAudioAdapter
+import com.surf.music.core.experience.ExperienceContext
+import com.surf.music.core.experience.ExperienceRegistry
 import com.surf.music.core.model.AppSettings
 import com.surf.music.core.model.DownloadType
 import com.surf.music.core.model.ListeningStats
+import com.surf.music.core.model.PlayerExperience
 import com.surf.music.core.model.Track
+import com.surf.music.experiences.auris.AurisExperience
+import com.surf.music.experiences.bitchord.BitChordExperience
+import com.surf.music.experiences.echo.EchoExperience
+import com.surf.music.experiences.meetube.MeeTubeExperience
+import com.surf.music.experiences.rechord.ReChordExperience
+import com.surf.music.experiences.simpmusic.SimpMusicExperience
+import com.surf.music.experiences.wavr.WavrExperience
+import com.surf.music.ui.components.ExperienceSwitcherSheet
 import com.surf.music.ui.navigation.FloatingLiquidBottomBar
 import com.surf.music.ui.navigation.SurfDestination
 import com.surf.music.ui.navigation.SurfNavigationRail
@@ -63,6 +88,141 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SurfRoot(
+    app: SurfApp,
+    pendingDeepLink: Uri? = null,
+    onConsumeDeepLink: () -> Unit = {}
+) {
+    val data = app.dataContainer
+    val player = app.playerController
+    val scope = rememberCoroutineScope()
+
+    val settings by data.settingsRepository.settings.collectAsState(initial = AppSettings())
+    val activeExperience by ExperienceRegistry.activeExperience.collectAsState()
+    val switchError by ExperienceRegistry.lastSwitchError.collectAsState()
+    var showExperienceSheet by rememberSaveable { mutableStateOf(false) }
+
+    // Register all 7 Surf player experiences once (Echo Music is default)
+    LaunchedEffect(Unit) {
+        ExperienceRegistry.registerAll(
+            listOf(
+                EchoExperience,
+                SimpMusicExperience,
+                MeeTubeExperience,
+                ReChordExperience,
+                WavrExperience,
+                BitChordExperience,
+                AurisExperience
+            )
+        )
+    }
+
+    // Keep ExperienceRegistry synchronized with persisted DataStore preference
+    LaunchedEffect(settings.selectedExperience) {
+        if (ExperienceRegistry.activeExperience.value != settings.selectedExperience) {
+            ExperienceRegistry.switchExperience(settings.selectedExperience) { from, to ->
+                ExperienceAudioAdapter.onExperienceSwitched(from, to, player)
+            }
+        }
+    }
+
+    val updateSettings: ((AppSettings) -> AppSettings) -> Unit = remember(data, scope) {
+        { transform ->
+            scope.launch(Dispatchers.IO) {
+                data.settingsRepository.update(transform)
+            }
+        }
+    }
+
+    val switchExperience: (PlayerExperience) -> Unit = remember(data, player, scope) {
+        { target ->
+            val resolved = ExperienceRegistry.switchExperience(target) { from, to ->
+                ExperienceAudioAdapter.onExperienceSwitched(from, to, player)
+            }
+            scope.launch(Dispatchers.IO) {
+                data.settingsRepository.setSelectedExperience(resolved)
+            }
+        }
+    }
+
+    val expContext = remember(app, data, player, settings, pendingDeepLink) {
+        ExperienceContext(
+            app = app,
+            data = data,
+            player = player,
+            settings = settings,
+            pendingDeepLink = pendingDeepLink,
+            onConsumeDeepLink = onConsumeDeepLink,
+            onUpdateSettings = updateSettings,
+            onOpenExperienceSettings = { showExperienceSheet = true },
+            onSwitchExperience = switchExperience
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = activeExperience,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "experience_switch"
+        ) { targetExp ->
+            val module = ExperienceRegistry.getModule(targetExp)
+            if (module != null) {
+                module.Content(expContext)
+            } else {
+                SurfClassicHost(
+                    app = app,
+                    pendingDeepLink = pendingDeepLink,
+                    onConsumeDeepLink = onConsumeDeepLink
+                )
+            }
+        }
+
+        // Failure recovery banner if a module falls back to Echo Music
+        AnimatedVisibility(
+            visible = switchError != null,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp)
+                .padding(horizontal = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xE67F1D1D))
+                    .clickable { ExperienceRegistry.clearError() }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = switchError.orEmpty(),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "DISMISS",
+                    color = Color(0xFFFCA5A5),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (showExperienceSheet) {
+            ExperienceSwitcherSheet(
+                activeExperience = activeExperience,
+                onSelect = switchExperience,
+                onDismiss = { showExperienceSheet = false }
+            )
+        }
+    }
+}
+
+@Composable
+fun SurfClassicHost(
     app: SurfApp,
     pendingDeepLink: Uri? = null,
     onConsumeDeepLink: () -> Unit = {}
